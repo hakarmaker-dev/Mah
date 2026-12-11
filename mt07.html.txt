@@ -1,0 +1,190 @@
+        // نوێکردنەوەی جوڵە و خێرایی
+        function update() {
+            if (!gameStarted) return;
+
+            // گاز و بریک
+            if (keys.gas) {
+                bike.speed += 0.9;
+                hintText.style.opacity = '0';
+            } else if (keys.brake) {
+                bike.speed -= 2.2;
+            } else {
+                bike.speed -= 0.35; // خاوبوونەوەی سروشتی
+            }
+
+            // سنووردارکردنی خێرایی
+            if (bike.speed < 0) bike.speed = 0;
+            if (bike.speed > bike.maxSpeed) bike.speed = bike.maxSpeed;
+
+            // جوڵەی چەپ و ڕاست و لاربوونەوە (Lean)
+            if (bike.speed > 2) {
+                const steerSpeed = 0.025 * (Math.min(bike.speed, 100) / 100 + 0.4);
+                if (keys.left) {
+                    bike.x -= steerSpeed;
+                    bike.tilt = Math.max(bike.tilt - 0.04, -0.35);
+                } else if (keys.right) {
+                    bike.x += steerSpeed;
+                    bike.tilt = Math.min(bike.tilt + 0.04, 0.35);
+                } else {
+                    bike.tilt *= 0.85; // گەڕانەوە بۆ دۆخی ڕاست
+                }
+            } else {
+                bike.tilt *= 0.85;
+            }
+
+            // سنووری ڕێگاکە
+            if (bike.x < -0.85) bike.x = -0.85;
+            if (bike.x > 0.85) bike.x = 0.85;
+
+            // جوڵەی هێڵەکانی سەر شەقام
+            roadOffset += bike.speed * 0.45;
+            if (roadOffset >= 100) roadOffset -= 100;
+
+            // نوێکردنەوەی شاشەی خێرایی و دەنگ
+            speedDisplay.textContent = Math.round(bike.speed) + ' km/h';
+            updateAudio();
+        }
+
+        // وێنەکێشانی یارییەکە
+        function draw() {
+            const horizon = height * 0.42;
+
+            // ١. ئاسمان
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon);
+            skyGrad.addColorStop(0, '#0f172a');
+            skyGrad.addColorStop(1, '#1e3a8a');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, horizon);
+
+            // ٢. شاخەکانی دوور
+            ctx.fillStyle = '#0f2942';
+            ctx.beginPath();
+            ctx.moveTo(0, horizon);
+            ctx.lineTo(width * 0.2, horizon - 55);
+            ctx.lineTo(width * 0.45, horizon - 15);
+            ctx.lineTo(width * 0.75, horizon - 70);
+            ctx.lineTo(width, horizon - 20);
+            ctx.lineTo(width, horizon);
+            ctx.fill();
+
+            // ٣. زەوی و دەوروبەری ڕێگا
+            ctx.fillStyle = '#14532d';
+            ctx.fillRect(0, horizon, width, height - horizon);
+
+            // ٤. شەقامەکە (Perspective)
+            const roadTopWidth = width * 0.08;
+            const roadBottomWidth = width * 0.92;
+
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.moveTo(width / 2 - roadTopWidth / 2, horizon);
+            ctx.lineTo(width / 2 + roadTopWidth / 2, horizon);
+            ctx.lineTo(width / 2 + roadBottomWidth / 2, height);
+            ctx.lineTo(width / 2 - roadBottomWidth / 2, height);
+            ctx.closePath();
+            ctx.fill();
+
+            // هێڵە سپییەکانی قەراغی شەقام
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(width / 2 - roadTopWidth / 2, horizon);
+            ctx.lineTo(width / 2 - roadBottomWidth / 2, height);
+            ctx.moveTo(width / 2 + roadTopWidth / 2, horizon);
+            ctx.lineTo(width / 2 + roadBottomWidth / 2, height);
+            ctx.stroke();
+
+            // هێڵە پچڕپچڕەکانی ناوەڕاستی شەقام
+            ctx.fillStyle = '#eab308';
+            for (let i = 0; i < 12; i++) {
+                let progress = ((i * 100 + roadOffset) % 1200) / 1200;
+                let nextProgress = Math.min(progress + 0.04, 1);
+                
+                // گۆڕینی خێرایی بینین بەپێی دووری (Perspective)
+                let p1 = Math.pow(progress, 2.2);
+                let p2 = Math.pow(nextProgress, 2.2);
+
+                let y1 = horizon + p1 * (height - horizon);
+                let y2 = horizon + p2 * (height - horizon);
+                let w1 = 2 + p1 * 10;
+                let w2 = 2 + p2 * 10;
+
+                ctx.beginPath();
+                ctx.moveTo(width / 2 - w1 / 2, y1);
+                ctx.lineTo(width / 2 + w1 / 2, y1);
+                ctx.lineTo(width / 2 + w2 / 2, y2);
+                ctx.lineTo(width / 2 - w2 / 2, y2);
+                ctx.fill();
+            }
+
+            // ٥. وێنەکێشانی ماتۆڕی MT-07 لە پشتەوە
+            const bikeX = width / 2 + bike.x * (roadBottomWidth * 0.42);
+            const bikeY = height - 110;
+
+            ctx.save();
+            ctx.translate(bikeX, bikeY);
+            ctx.rotate(bike.tilt);
+
+            // سێبەری ماتۆڕەکە
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(0, 55, 38, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // تایەی دواوە
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(-16, 10, 32, 50, 8);
+            ctx.fill();
+
+            // ئەگزۆز (Exhaust)
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(14, 25, 10, 22);
+
+            // لاشەی ماتۆڕ (ڕەنگی شینی تایبەتی یاماها MT-07)
+            ctx.fillStyle = '#0284c7';
+            ctx.beginPath();
+            ctx.moveTo(-22, 15);
+            ctx.lineTo(22, 15);
+            ctx.lineTo(14, -25);
+            ctx.lineTo(-14, -25);
+            ctx.closePath();
+            ctx.fill();
+
+            // لایتە سوورەکەی دواوە
+            ctx.fillStyle = keys.brake ? '#ff0000' : '#991b1b';
+            ctx.shadowColor = keys.brake ? '#ef4444' : 'transparent';
+            ctx.shadowBlur = keys.brake ? 20 : 0;
+            ctx.fillRect(-10, -2, 20, 6);
+            ctx.shadowBlur = 0;
+
+            // شۆفێرەکە
+            ctx.fillStyle = '#1e293b'; // چاکەت
+            ctx.beginPath();
+            ctx.roundRect(-24, -65, 48, 45, 12);
+            ctx.fill();
+
+            // کڵاوی سەر (Helmet)
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(0, -82, 18, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // شووشەی کڵاوەکە
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-12, -86, 24, 8);
+
+            ctx.restore();
+        }
+
+        // سووڕی سەرەکی یارییەکە (Game Loop)
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+</html>
